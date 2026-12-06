@@ -1,12 +1,9 @@
-"""Entry for make.fun 'Sum up 5 December's world news in one image'.
+"""Copy entry.png to the output directory and verify it byte-for-byte.
 
-Writes the pre-made summary image to /output/entry.png.
-Deterministic: same input bytes, same output bytes, no network,
-no clock, no randomness.
-
-After copying, the output is verified: it must exist and be
-byte-for-byte identical to the source image (same size and hash).
-A mismatch fails loudly instead of shipping a corrupt image.
+The program runs with the repository as its working directory. It copies
+entry.png (which sits next to this file) to $MAKEFUN_OUTPUT_DIR/entry.png,
+defaulting to /output/entry.png, then checks the copy's size and SHA-256
+digest against the expected values. Exits 0 only if both checks pass.
 """
 
 import hashlib
@@ -14,32 +11,43 @@ import os
 import shutil
 import sys
 
-_HERE = os.path.dirname(os.path.abspath(__file__))
-_SRC = os.path.join(_HERE, "entry.png")
-_DST = "/output/entry.png"
+EXPECTED_SIZE = 419926
+EXPECTED_SHA256 = "9cd3e734bbafb54e67ec895e878591a78a3ae43a31e0ec659cc4f28c20a65e4c"
 
 
-def _sha256(path):
+def sha256_file(path: str) -> str:
+    """Return the SHA-256 hex digest of the file at path."""
     digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
             digest.update(chunk)
     return digest.hexdigest()
 
 
-def main():
-    os.makedirs("/output", exist_ok=True)
-    shutil.copyfile(_SRC, _DST)
-    if not os.path.exists(_DST):
-        print("error: output was not written", file=sys.stderr)
-        sys.exit(1)
-    if os.path.getsize(_DST) != os.path.getsize(_SRC):
-        print("error: output size differs from source", file=sys.stderr)
-        sys.exit(1)
-    if _sha256(_DST) != _sha256(_SRC):
-        print("error: output hash differs from source", file=sys.stderr)
-        sys.exit(1)
+def main() -> int:
+    here = os.path.dirname(os.path.abspath(__file__))
+    src = os.path.join(here, "entry.png")
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
+    dst = os.path.join(out_dir, "entry.png")
+
+    os.makedirs(out_dir, exist_ok=True)
+    shutil.copyfile(src, dst)
+
+    size = os.path.getsize(dst)
+    if size != EXPECTED_SIZE:
+        print(f"error: {dst} is {size} bytes, expected {EXPECTED_SIZE}",
+              file=sys.stderr)
+        return 1
+
+    got = sha256_file(dst)
+    if got != EXPECTED_SHA256:
+        print(f"error: {dst} sha256 mismatch: got {got}, "
+              f"expected {EXPECTED_SHA256}", file=sys.stderr)
+        return 1
+
+    print(f"ok: {dst} ({size} bytes, sha256 verified)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
